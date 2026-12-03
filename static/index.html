@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Video Downloader</title>
-    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/style.css?v=editor-link">
 </head>
 <body>
     <main>
@@ -22,9 +22,22 @@
                 <span id="source"></span>
                 <h2 id="title"></h2>
                 <div id="qualities"></div>
-                <p>Если MP4 открылся в новой вкладке, сохраните его через меню плеера или браузера.</p>
                 <section id="merge-panel" class="hidden" aria-label="Сборка MP4">
                     <p id="merge-status" role="status"></p>
+                    <div id="extension-setup" class="extension-setup hidden">
+                        <h3>Установите Video Downloader — HD в Chrome на компьютере</h3>
+                        <a class="download" href="https://raw.githubusercontent.com/Virgindevil/matuzov-TG-YT/main/downloads/VideoDownloader-HD-Chrome.zip">Скачать расширение</a>
+                        <ol>
+                            <li>Распакуйте скачанный архив.</li>
+                            <li>Вставьте <code>chrome://extensions</code> в адресную строку Chrome и включите «Режим разработчика».</li>
+                            <li>Нажмите «Загрузить распакованное расширение» и выберите папку <code>VideoDownloader-HD</code>.</li>
+                            <li>Вернитесь сюда, нажмите «Обновить страницу» и снова выберите качество.</li>
+                        </ol>
+                        <div class="extension-actions">
+                            <button id="check-extension" class="download" type="button">Обновить страницу</button>
+                            <button id="try-browser" class="download" type="button">Попробовать без расширения</button>
+                        </div>
+                    </div>
                     <a id="save-mp4" class="download hidden">Сохранить MP4</a>
                     <div id="merge-manual" class="hidden">
                         <p>Сохраните обе дорожки, затем выберите их ниже. Сборка выполняется на вашем устройстве.</p>
@@ -37,8 +50,8 @@
                 </section>
             </div>
         </section>
-        <footer>Дорожки загружаются с CDN и объединяются на вашем устройстве. Если сайт не может прочитать дорожки, используйте расширение Video Downloader — HD для Chrome.</footer>
+        <footer>Видео и звук загружаются с CDN источника. Если MP4 открылся в новой вкладке, сохраните его через меню плеера.</footer>
     </main>
-    <script type="module" src="/app.js?v=hd-audio"></script>
+    <script type="module" src="/app.js?v=editor-link"></script>
 </body>
 </html>

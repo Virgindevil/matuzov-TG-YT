@@ -1,5 +1,6 @@
 import {fetchTrack, MAX_INPUT_BYTES, mergeTracks} from "./merge.js?v=stream";
 
+const search = document.querySelector("#search");
 const url = document.querySelector("#url");
 const find = document.querySelector("#find");
 const message = document.querySelector("#msg");
@@ -12,6 +13,10 @@ const saveMp4 = document.querySelector("#save-mp4");
 const videoFile = document.querySelector("#video-file");
 const audioFile = document.querySelector("#audio-file");
 const mergeFiles = document.querySelector("#merge-files");
+const extensionSetup = document.querySelector("#extension-setup");
+const tryBrowser = document.querySelector("#try-browser");
+
+document.querySelector("#check-extension").addEventListener("click", () => location.reload());
 let outputUrl;
 let outputName;
 
@@ -91,21 +96,29 @@ function openChromeDownload(pair) {
     });
 }
 
-async function downloadAndMerge(pair, title) {
+async function downloadAndMerge(pair, title, browserOnly = false) {
     clearOutput();
     mergePanel.classList.remove("hidden");
     manual.classList.add("hidden");
+    extensionSetup.classList.add("hidden");
     videoFile.value = "";
     audioFile.value = "";
     document.querySelector("#video-track").href = pair.video_url;
     document.querySelector("#audio-track").href = pair.audio_url;
     outputName = (title.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().slice(0, 120) || "Видео")
         + " - " + pair.label + ".mp4";
+    const extensionAvailable = document.documentElement.dataset.videoDownloaderHd === "1";
+    tryBrowser.onclick = () => downloadAndMerge(pair, title, true);
+    if (!browserOnly && !extensionAvailable) {
+        mergeStatus.textContent = "Для этого качества YouTube отдаёт видео и звук отдельно.";
+        extensionSetup.classList.remove("hidden");
+        return;
+    }
     setMerging(true);
     try {
-        if (document.documentElement.dataset.videoDownloaderHd === "1") {
+        if (!browserOnly) {
             if (!await openChromeDownload(pair)) throw new Error("Расширение не ответило.");
-            mergeStatus.textContent = "Выберите место сохранения в открывшейся вкладке.";
+            mergeStatus.textContent = "В открывшейся вкладке нажмите «Сохранить MP4».";
             return;
         }
         if (typeof window.showSaveFilePicker === "function") {
@@ -121,7 +134,10 @@ async function downloadAndMerge(pair, title) {
             mergeStatus.textContent = "Сохранение отменено.";
             return;
         }
-        mergeStatus.textContent = "Если CDN не разрешает странице скачать дорожки, используйте расширение Video Downloader — HD. Если ссылки устарели, найдите видео снова.";
+        mergeStatus.textContent = browserOnly
+            ? "Не удалось собрать MP4 в браузере. Попробуйте расширение или сохраните дорожки отдельно."
+            : "Расширение не ответило. Проверьте, включено ли оно в Chrome.";
+        extensionSetup.classList.remove("hidden");
         manual.classList.remove("hidden");
     } finally {
         setMerging(false);
@@ -150,7 +166,7 @@ mergeFiles.addEventListener("click", async () => {
     }
 });
 
-document.querySelector("#search").addEventListener("submit", async (event) => {
+search.addEventListener("submit", async (event) => {
     event.preventDefault();
     const input = url.value.trim();
     if (!input || find.disabled) return;
@@ -173,6 +189,7 @@ document.querySelector("#search").addEventListener("submit", async (event) => {
             throw new Error(typeof data.detail === "string" ? data.detail : "Не удалось найти видео.");
         }
 
+        history.replaceState(null, "", "#" + new URLSearchParams({url: input}));
         document.querySelector("#title").textContent = data.title;
         document.querySelector("#source").textContent = data.source;
         for (const quality of data.qualities) {
@@ -194,3 +211,9 @@ document.querySelector("#search").addEventListener("submit", async (event) => {
         find.textContent = "Найти";
     }
 });
+
+const selectedUrl = new URLSearchParams(location.hash.slice(1)).get("url");
+if (selectedUrl && selectedUrl.length <= 2048) {
+    url.value = selectedUrl;
+    search.requestSubmit();
+}
