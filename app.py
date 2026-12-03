@@ -1,12 +1,14 @@
 import os,time,threading,traceback,subprocess,json,re,tempfile
 import shutil
+import signal
+import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-import yt_dlp
 
 BASE=Path(__file__).resolve().parent
 TMP=(Path(tempfile.gettempdir()) / "video_downloader"); TMP.mkdir(parents=True,exist_ok=True)
@@ -132,7 +134,9 @@ def sync_twitter_cookies(force=False):
             return None
 
 app = FastAPI(title="Video Downloader v5.1")
-ANALYSIS_SLOTS = threading.BoundedSemaphore(2)
+ANALYSIS_SLOTS = threading.BoundedSemaphore(1)
+ANALYSIS_TIMEOUT = 75
+MEMORY_RESERVE = 96 * 1024 * 1024
 NO_STORE = {"Cache-Control": "no-store"}
 
 # Only accept individual video pages on the two supported services.
@@ -298,26 +302,22 @@ def youtube_track_pairs(info, qualities):
         for height in sorted(videos, reverse=True)
     ]
 
-def analyze_video(raw_url):
-    url, source = video_url(raw_url)
-    if not ANALYSIS_SLOTS.acquire(blocking=False):
-        raise HTTPException(429, "Сервис занят. Повторите запрос через несколько секунд.")
+def extract_video(url, source, options, allow_direct):
+    import yt_dlp
+
     try:
-        options = opts(source)
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 info = ydl.extract_info(url, download=False)
         except yt_dlp.utils.DownloadError:
-            if source != "YouTube" or options.get("proxy") != "socks5://127.0.0.1:1080" or os.getenv("YOUTUBE_PROXY", "").strip():
+            if not allow_direct:
                 raise
             direct_options = options | {"proxy": ""}
             direct_options.pop("cookiefile", None)
             with yt_dlp.YoutubeDL(direct_options) as ydl:
                 info = ydl.extract_info(url, download=False)
-    except yt_dlp.utils.DownloadError:
-        raise HTTPException(422, "Источник не отдал информацию о видео. Проверьте, что ролик доступен публично.")
-    finally:
-        ANALYSIS_SLOTS.release()
+    except yt_dlp.utils.DownloadError as error:
+        raise HTTPException(422, "Источник не отдал информацию о видео. Проверьте, что ролик доступен публично.") from error
     if not info or info.get("_type") in ("playlist", "multi_video"):
         raise HTTPException(422, "Нужна ссылка на один ролик.")
     qualities = direct_formats(info, source)
@@ -330,6 +330,80 @@ def analyze_video(raw_url):
         "qualities": qualities,
         "track_pairs": track_pairs,
     }
+
+def container_memory(cgroup=Path("/sys/fs/cgroup")):
+    layouts = (
+        (cgroup, "memory.current", "memory.max", "inactive_file"),
+        (cgroup / "memory", "memory.usage_in_bytes", "memory.limit_in_bytes", "total_inactive_file"),
+    )
+    for folder, usage_name, limit_name, cache_key in layouts:
+        try:
+            limit = int((folder / limit_name).read_text())
+            if not 0 < limit < 2**60:
+                continue
+            usage = int((folder / usage_name).read_text())
+            stats = dict(line.split() for line in (folder / "memory.stat").read_text().splitlines())
+        except (OSError, ValueError):
+            continue
+        return usage - int(stats.get(cache_key, 0)), limit
+    return None
+
+
+def run_analysis(payload):
+    # Only the worker allocates extractor memory. The web process can serve other requests.
+    with tempfile.TemporaryFile() as result, subprocess.Popen(
+        [sys.executable, str(BASE / "app.py")],
+        stdin=subprocess.PIPE, stdout=result, stderr=subprocess.DEVNULL,
+        start_new_session=os.name == "posix",
+    ) as child:
+        deadline = time.monotonic() + ANALYSIS_TIMEOUT
+        try:
+            child.stdin.write(json.dumps(payload).encode())
+            child.stdin.close()
+            while child.poll() is None:
+                if time.monotonic() >= deadline:
+                    raise HTTPException(504, "Поиск видео занял слишком много времени. Попробуйте ещё раз.")
+                memory = container_memory()
+                if memory and memory[0] >= memory[1] - min(MEMORY_RESERVE, memory[1] // 5):
+                    raise HTTPException(503, "Для поиска этого видео сейчас не хватает памяти. Попробуйте ещё раз.")
+                try:
+                    child.wait(timeout=0.2)
+                except subprocess.TimeoutExpired:
+                    continue
+            if child.returncode:
+                raise HTTPException(503, "Поиск видео завершился с ошибкой. Попробуйте ещё раз.")
+            result.seek(0)
+            return json.loads(result.read(512 * 1024))
+        finally:
+            if child.poll() is None:
+                try:
+                    if os.name == "posix":
+                        os.killpg(child.pid, signal.SIGKILL)
+                    else:
+                        child.kill()
+                except ProcessLookupError:
+                    pass
+
+
+def analyze_video(raw_url):
+    url, source = video_url(raw_url)
+    if not ANALYSIS_SLOTS.acquire(blocking=False):
+        raise HTTPException(429, "Загрузчик уже ищет другой ролик. Попробуйте через несколько секунд.")
+    try:
+        options = opts(source)
+        data = run_analysis({
+            "url": url, "source": source, "options": options,
+            "allow_direct": source == "YouTube" and options.get("proxy") == "socks5://127.0.0.1:1080"
+            and not os.getenv("YOUTUBE_PROXY", "").strip(),
+        })
+    except (OSError, ValueError) as error:
+        raise HTTPException(503, "Не удалось завершить поиск видео. Попробуйте ещё раз.") from error
+    finally:
+        ANALYSIS_SLOTS.release()
+    if "status" in data:
+        raise HTTPException(data["status"], data["detail"])
+    return data
+
 
 @app.post("/api/analyze")
 def analyze(data: URLIn):
@@ -347,7 +421,16 @@ def direct_download(url: str, mode: str = "best"):
         raise HTTPException(422, "Для этого разрешения нет прямого MP4 со звуком.")
     return RedirectResponse(selected["url"], status_code=302, headers=NO_STORE)
 
-sync_youtube_cookies(force=True)
-sync_twitter_cookies(force=True)
-start_xray()
-app.mount("/",StaticFiles(directory=BASE/"static",html=True),name="static")
+if __name__ == "__main__":
+    request = json.load(sys.stdin)
+    try:
+        with redirect_stdout(sys.stderr):
+            response = extract_video(**request)
+    except HTTPException as error:
+        response = {"status": error.status_code, "detail": error.detail}
+    json.dump(response, sys.stdout)
+else:
+    sync_youtube_cookies(force=True)
+    sync_twitter_cookies(force=True)
+    start_xray()
+    app.mount("/", StaticFiles(directory=BASE / "static", html=True), name="static")

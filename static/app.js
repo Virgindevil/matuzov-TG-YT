@@ -184,6 +184,10 @@ search.addEventListener("submit", async (event) => {
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({url: input}),
         });
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+            throw new Error("Загрузчик временно недоступен. Повторите поиск через несколько секунд.");
+        }
         const data = await response.json();
         if (!response.ok) {
             throw new Error(typeof data.detail === "string" ? data.detail : "Не удалось найти видео.");
