@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Video Downloader</title>
-    <link rel="stylesheet" href="/style.css?v=editor-link">
+    <link rel="stylesheet" href="/style.css?v=mobile-tracks">
 </head>
 <body>
     <main>
@@ -38,20 +38,27 @@
                             <button id="try-browser" class="download" type="button">Попробовать без расширения</button>
                         </div>
                     </div>
-                    <a id="save-mp4" class="download hidden">Сохранить MP4</a>
                     <div id="merge-manual" class="hidden">
-                        <p>Сохраните обе дорожки, затем выберите их ниже. Сборка выполняется на вашем устройстве.</p>
-                        <a id="video-track" target="_blank" rel="noopener noreferrer">Видеодорожка</a>
-                        <a id="audio-track" target="_blank" rel="noopener noreferrer">Аудиодорожка</a>
-                        <p><label>Видео MP4 <input id="video-file" type="file" accept=".mp4,video/mp4"></label></p>
-                        <p><label>Аудио M4A <input id="audio-file" type="file" accept=".m4a,.mp4,audio/mp4"></label></p>
-                        <button id="merge-files" class="download" type="button">Объединить файлы</button>
+                        <h3>1. Сохраните видео и звук</h3>
+                        <p>На телефоне удерживайте каждую ссылку и выберите скачивание файла. Если открылся плеер, проверьте меню сохранения.</p>
+                        <div class="track-links">
+                            <a id="video-track" class="download" target="_blank" rel="noopener noreferrer">Видеофайл</a>
+                            <a id="audio-track" class="download" target="_blank" rel="noopener noreferrer">Аудиофайл</a>
+                        </div>
+                        <h3>2. Соберите MP4</h3>
+                        <p>Вернитесь сюда и выберите сохранённые файлы из загрузок.</p>
+                        <div class="track-files">
+                            <label>Видео <input id="video-file" type="file" accept=".mp4,video/mp4"></label>
+                            <label>Звук <input id="audio-file" type="file" accept=".m4a,.mp4,audio/mp4"></label>
+                        </div>
+                        <button id="merge-files" class="download" type="button">Объединить видео и звук</button>
                     </div>
+                    <a id="save-mp4" class="download hidden">Сохранить готовый MP4</a>
                 </section>
             </div>
         </section>
         <footer>Видео и звук загружаются с CDN источника. Если MP4 открылся в новой вкладке, сохраните его через меню плеера.</footer>
     </main>
-    <script type="module" src="/app.js?v=stable-search"></script>
+    <script type="module" src="/app.js?v=mobile-tracks"></script>
 </body>
 </html>

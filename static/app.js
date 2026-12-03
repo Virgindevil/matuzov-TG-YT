@@ -15,6 +15,14 @@ const audioFile = document.querySelector("#audio-file");
 const mergeFiles = document.querySelector("#merge-files");
 const extensionSetup = document.querySelector("#extension-setup");
 const tryBrowser = document.querySelector("#try-browser");
+const mobile = navigator.userAgentData?.mobile
+    || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+if (mobile) {
+    videoFile.removeAttribute("accept");
+    audioFile.removeAttribute("accept");
+}
 
 document.querySelector("#check-extension").addEventListener("click", () => location.reload());
 let outputUrl;
@@ -111,7 +119,7 @@ async function downloadAndMerge(pair, title, browserOnly = false) {
     tryBrowser.onclick = () => downloadAndMerge(pair, title, true);
     if (!browserOnly && !extensionAvailable) {
         mergeStatus.textContent = "Для этого качества YouTube отдаёт видео и звук отдельно.";
-        extensionSetup.classList.remove("hidden");
+        (mobile ? manual : extensionSetup).classList.remove("hidden");
         return;
     }
     setMerging(true);
@@ -137,7 +145,7 @@ async function downloadAndMerge(pair, title, browserOnly = false) {
         mergeStatus.textContent = browserOnly
             ? "Не удалось собрать MP4 в браузере. Попробуйте расширение или сохраните дорожки отдельно."
             : "Расширение не ответило. Проверьте, включено ли оно в Chrome.";
-        extensionSetup.classList.remove("hidden");
+        if (!mobile) extensionSetup.classList.remove("hidden");
         manual.classList.remove("hidden");
     } finally {
         setMerging(false);
@@ -145,17 +153,24 @@ async function downloadAndMerge(pair, title, browserOnly = false) {
 }
 
 mergeFiles.addEventListener("click", async () => {
-    if (!videoFile.files[0] || !audioFile.files[0]) {
+    const video = videoFile.files[0];
+    const audio = audioFile.files[0];
+    if (!video || !audio) {
         mergeStatus.textContent = "Выберите оба файла.";
+        return;
+    }
+    const saveToDisk = typeof window.showSaveFilePicker === "function";
+    if (!saveToDisk && video.size + audio.size > MAX_INPUT_BYTES) {
+        mergeStatus.textContent = "Для сборки в этом браузере выберите качество, при котором оба файла весят до 200 МБ вместе.";
         return;
     }
     clearOutput();
     setMerging(true);
     try {
-        if (typeof window.showSaveFilePicker === "function") {
-            await saveTracksToDisk(videoFile.files[0], audioFile.files[0]);
+        if (saveToDisk) {
+            await saveTracksToDisk(video, audio);
         } else {
-            await assemble(videoFile.files[0], audioFile.files[0]);
+            await assemble(video, audio);
         }
     } catch (error) {
         mergeStatus.textContent = error.name === "AbortError"
@@ -197,13 +212,13 @@ search.addEventListener("submit", async (event) => {
         document.querySelector("#title").textContent = data.title;
         document.querySelector("#source").textContent = data.source;
         for (const quality of data.qualities) {
-            addDirectLink(quality.url, quality.label + " · MP4");
+            addDirectLink(quality.url, "Скачать MP4 · " + quality.label);
         }
         for (const pair of data.track_pairs ?? []) {
             const button = document.createElement("button");
             button.type = "button";
             button.className = "download";
-            button.textContent = pair.label + " · Скачать со звуком";
+            button.textContent = pair.label + (mobile ? " · Видео и звук" : " · Скачать со звуком");
             button.addEventListener("click", () => downloadAndMerge(pair, data.title));
             qualities.append(button);
         }

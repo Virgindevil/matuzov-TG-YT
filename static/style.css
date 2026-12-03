@@ -6,3 +6,12 @@
 .extension-setup code { overflow-wrap: anywhere; }
 .extension-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #try-browser { background: #292934; }
+
+#merge-manual { margin: 12px 0; padding: 16px; border: 1px solid #393947; border-radius: 12px; }
+#merge-manual h3 { margin: 0 0 8px; font-size: 16px; }
+#merge-manual p { margin: 8px 0; }
+.track-links { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 18px; }
+.track-files { display: grid; gap: 10px; margin: 12px 0; }
+.track-files label { display: grid; gap: 4px; }
+.track-files input { max-width: 100%; color: inherit; }
+.meta { min-width: 0; }
